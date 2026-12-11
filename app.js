@@ -134,6 +134,7 @@ const views = {
         <button class="btn" id="export">Save backup</button>
         <label class="btn">Load backup<input type="file" id="import" accept="application/json" hidden></label>
       </div><p class="muted" style="margin:8px 0 0">Progress, goals and lesson links. Video clips aren't included.</p></div>
+      <p class="muted" style="text-align:center;margin-top:18px">Version 8</p>
       <div class="btns" style="margin-top:18px"><button class="btn danger" id="reset">Reset all progress</button></div>`;
   },
 
@@ -418,4 +419,10 @@ async function rollDice() {
 
 if (!location.hash) history.replaceState(null, '', '#/goals');
 render();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // When a new version takes over, reload once so the update shows right away.
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
+}
+var reloaded = false;
