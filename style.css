@@ -118,7 +118,7 @@ label.field { display: block; font-size: 13px; color: var(--dim); margin: 10px 0
 .dice-x { position: absolute; top: 8px; right: 10px; font-size: 18px; color: var(--dim); }
 .scene { width: 90px; height: 90px; margin: 22px auto 18px; perspective: 500px; }
 .cube { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; }
-.rolling .cube { animation: spin 2.4s cubic-bezier(.45,.05,.55,.95) infinite; }
+.rolling .cube { animation: spin 1.5s cubic-bezier(.45,.05,.55,.95) infinite; }
 .idle .cube { animation: float 3s ease-in-out infinite; }
 @keyframes float { 0%, 100% { transform: rotateX(-20deg) rotateY(25deg) translateY(0); } 50% { transform: rotateX(-20deg) rotateY(40deg) translateY(-6px); } }
 @keyframes spin { to { transform: rotateX(360deg) rotateY(360deg); } }
