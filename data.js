@@ -417,3 +417,14 @@ export const TRICKS = [
 ];
 
 export const BY_ID = Object.fromEntries(TRICKS.map((t) => [t.id, t]));
+
+// Built-in lesson per trick (YouTube video id). Everyone sees these; a pin on the phone overrides.
+export const VIDEOS = {
+  switch: 'lRt7gE20dJw', ollie: 'N4hCpTt30GE', nollie: 'aAzP3wNT220', 'tail-press': '3WQahjXv_04',
+  'nose-press': 'Px2YuKQVS_g', 'flat-fs180': '-NuJCyR884I', 'flat-bs180': '6sNCGEibkWg', tripod: 'P6crQSwDjJY',
+  'nose-roll': 'KbgNzXi8_YY', 'tail-butter': '7jp55Vy0Ogs', 'tail-roll': '2vXns5BJ__U', 'straight-air': '9-FUTXxvvpQ',
+  indy: 'uJbwHBa0GyY', 'nose-grab': 'y2MHu0mbzQw', 'tail-grab': '0Uz6dGk_vfI', shifty: 'MdhS9tu7TWg',
+  'fs-180': '-NuJCyR884I', 'bs-180': 'ln03njzMzuk', 'box-50': 'a7Z-YHqrIgQ', 'box-board': 'gRZCF5_XRsA',
+  'box-nose': 'RGzktM_J6WQ', 'box-tail': 'RGzktM_J6WQ', 'rail-50': 'whWQ1GBW6Eg', 'flat-cab': 's5sh-gyPpCs',
+  'ollie-nose-press': 'Px2YuKQVS_g', 'pipe-wall': 'EmOeY7HT95I',
+};

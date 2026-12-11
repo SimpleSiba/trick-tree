@@ -1,4 +1,4 @@
-import { TRICKS, BY_ID, CATS, LEVELS } from './data.js';
+import { TRICKS, BY_ID, CATS, LEVELS, VIDEOS } from './data.js';
 
 const STATUS = ['Not yet', 'Trying', 'Landed', 'Clean'];
 const KEY = 'tricktree.v1';
@@ -136,7 +136,7 @@ const views = {
   async trick(id) {
     const t = BY_ID[id];
     if (!t) return '<p>Trick not found.</p>';
-    const m = my(id), vid = m.video && ytId(m.video), lock = !unlocked(t);
+    const m = my(id), vid = (m.video && ytId(m.video)) || VIDEOS[id], lock = !unlocked(t);
     const clips = await clipsFor(id).catch(() => []);
     return `
       <div class="muted" style="margin:0 4px 10px">${CATS[t.cat]} · ${LEVELS[t.level]}</div>
@@ -152,7 +152,7 @@ const views = {
       <div class="btns">
         <a class="btn ${vid ? '' : 'primary'}" href="${searchUrl(t, 'Snowboard Pro Camp')}" target="_blank" rel="noopener">▶ Pro Camp</a>
         <a class="btn" href="${searchUrl(t, 'Snowboard Addiction')}" target="_blank" rel="noopener">▶ SBA</a>
-        <button class="btn" id="pin">${vid ? 'Change video' : '📌 Pin a video'}</button>
+        <button class="btn" id="pin">${m.video ? 'Change my video' : vid ? 'Use another video' : '📌 Pin a video'}</button>
       </div>
       ${vid ? '' : '<p class="muted" style="margin:8px 4px 0">Found a good one? In YouTube tap Share → Copy link, then Pin a video. It plays here from then on.</p>'}
 
@@ -254,7 +254,7 @@ async function compare(id, clipId) {
   const clip = (await clipsFor(id)).find((c) => c.id === clipId);
   const o = $('#overlay');
   o.innerHTML = `<button class="close" aria-label="Close">✕</button>
-    <div class="half"><iframe src="${embed(ytId(my(id).video))}" allow="encrypted-media; fullscreen" allowfullscreen></iframe></div>
+    <div class="half"><iframe src="${embed((my(id).video && ytId(my(id).video)) || VIDEOS[id])}" allow="encrypted-media; fullscreen" allowfullscreen></iframe></div>
     <div class="half"><video src="${URL.createObjectURL(clip.blob)}" controls playsinline loop></video></div>`;
   o.hidden = false;
   history.pushState(null, '', location.hash + '/compare');
