@@ -208,8 +208,9 @@ document.addEventListener('click', async (e) => {
   if (b.dataset.filter) { filter = b.dataset.filter; render(); }
   else if (b.dataset.mode) { treeMode = b.dataset.mode; render(); }
   else if (b.dataset.zoom) { const m = $('#map'), r = m.getBoundingClientRect(); setZoom(m, zoom * (+b.dataset.zoom > 0 ? 1.25 : 0.8), r.left + r.width / 2, r.top + r.height / 2); }
-  else if (b.id === 'roll' || b.id === 'reroll') rollDice();
-  else if (b.dataset.dicecat != null) { diceCat = b.dataset.dicecat; rollDice(); }
+  else if (b.id === 'roll') openDice();
+  else if (b.id === 'reroll') rollDice();
+  else if (b.dataset.dicecat != null && !rolling) { diceCat = b.dataset.dicecat; openDice(); }
   else if (b.id === 'dice-close') closeDice();
   else if (b.dataset.s != null) {
     const s = +b.dataset.s; set(id, { s });
@@ -353,25 +354,38 @@ function dicePool() {
   return TRICKS.filter((t) => unlocked(t) && status(t.id) < 2 && (diceCat === 'all' || t.cat === diceCat));
 }
 function closeDice() { const d = $('#dice'); if (d) { d.classList.add('out'); setTimeout(() => d.remove(), 250); } rolling = false; }
-async function rollDice() {
-  if (rolling) return;
+function openDice() {
   let d = $('#dice');
   if (!d) {
     d = document.createElement('div'); d.id = 'dice';
     d.innerHTML = `<div class="dice-card">
       <button class="icon-btn dice-x" id="dice-close" aria-label="Close">✕</button>
+      <div class="muted" style="margin-bottom:8px">What kind of trick?</div>
       <div class="chips" style="justify-content:center;flex-wrap:wrap">${['all', ...Object.keys(CATS)].map((c) => `<button class="chip" data-dicecat="${c}">${c === 'all' ? 'Any' : CATS[c]}</button>`).join('')}</div>
       <div class="scene"><div class="cube">${[1, 2, 3, 4, 5, 6].map((n) => `<div class="face f${n}">${'<i></i>'.repeat(n)}</div>`).join('')}</div></div>
-      <div class="reel"><div class="reel-name">…</div></div>
+      <div class="reel"><div class="reel-name"></div></div>
       <div class="dice-meta"></div>
-      <div class="btns dice-actions"><button class="btn" id="reroll">🎲 Roll again</button><a class="btn primary" id="dice-go">Let's go</a></div>
+      <div class="btns dice-actions"><button class="btn primary" id="reroll">🎲 Roll</button><a class="btn primary" id="dice-go" hidden>Let's go</a></div>
       <div class="confetti"></div></div>`;
     document.body.appendChild(d);
     d.addEventListener('click', (e) => { if (e.target === d) closeDice(); });
   }
   d.querySelectorAll('[data-dicecat]').forEach((b) => b.classList.toggle('on', b.dataset.dicecat === diceCat));
+  const n = dicePool().length, card = $('.dice-card', d);
+  card.classList.remove('landed', 'rolling'); card.classList.add('idle');
+  $('.reel-name', d).textContent = n ? 'Ready to roll' : 'Nothing to roll';
+  $('.dice-meta', d).textContent = n ? `${n} trick${n > 1 ? 's' : ''} you can learn next` : 'Land more tricks or pick another group.';
+  $('#reroll', d).textContent = '🎲 Roll'; $('#reroll', d).className = 'btn primary'; $('#reroll', d).hidden = !n;
+  $('#dice-go', d).hidden = true; $('.confetti', d).innerHTML = '';
+}
+async function rollDice() {
+  if (rolling) return;
+  const d = $('#dice');
+  if (!d) return openDice();
+  d.querySelectorAll('[data-dicecat]').forEach((b) => b.classList.toggle('on', b.dataset.dicecat === diceCat));
   const pool = dicePool(), card = $('.dice-card', d), name = $('.reel-name', d), meta = $('.dice-meta', d), go = $('#dice-go', d);
-  card.classList.remove('landed'); card.classList.add('rolling'); $('.confetti', d).innerHTML = '';
+  card.classList.remove('landed', 'idle'); card.classList.add('rolling'); $('.confetti', d).innerHTML = '';
+  $('#reroll', d).hidden = true;
   if (!pool.length) { card.classList.remove('rolling'); name.textContent = 'Nothing to roll'; meta.textContent = 'Land more tricks or pick another group.'; go.hidden = true; return; }
   rolling = true; go.hidden = true; meta.textContent = '';
   const pick = pool[Math.floor(Math.random() * pool.length)];
@@ -379,18 +393,19 @@ async function rollDice() {
   cube.style.transition = 'none'; cube.style.transform = `rotateX(${Math.random() * 360}deg) rotateY(${Math.random() * 360}deg)`;
   void cube.offsetWidth;
   // slot reel: fast, then slowing down
-  for (let i = 0, delay = 45; delay < 330; i++, delay *= 1.13) {
+  for (let i = 0, delay = 140; delay < 600; i++, delay *= 1.22) {
     name.textContent = pool[Math.floor(Math.random() * pool.length)].name;
     name.classList.remove('tick'); void name.offsetWidth; name.classList.add('tick');
     await new Promise((r) => setTimeout(r, delay));
   }
   const face = 1 + Math.floor(Math.random() * 6);
   const rot = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] }[face];
-  cube.style.transition = 'transform .9s cubic-bezier(.2,1.4,.4,1)';
-  cube.style.transform = `rotateX(${rot[0] + 720}deg) rotateY(${rot[1] + 720}deg)`;
+  cube.style.transition = 'transform 1.2s cubic-bezier(.25,1.2,.4,1)';
+  cube.style.transform = `rotateX(${rot[0] + 360}deg) rotateY(${rot[1] + 360}deg)`;
   name.textContent = pick.name;
   card.classList.remove('rolling'); card.classList.add('landed');
   meta.innerHTML = `${CATS[pick.cat]} · ${LEVELS[pick.level]}${status(pick.id) === 1 ? ' · you\'re trying this' : ''}`;
+  const rr = $('#reroll', d); rr.textContent = '🎲 Roll again'; rr.className = 'btn'; rr.hidden = false;
   go.href = `#/t/${pick.id}`; go.hidden = false; go.onclick = () => closeDice();
   navigator.vibrate?.([30, 40, 60]);
   const conf = $('.confetti', d), colors = Object.values(CAT_COL);
