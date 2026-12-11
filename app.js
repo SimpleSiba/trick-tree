@@ -134,7 +134,7 @@ const views = {
         <button class="btn" id="export">Save backup</button>
         <label class="btn">Load backup<input type="file" id="import" accept="application/json" hidden></label>
       </div><p class="muted" style="margin:8px 0 0">Progress, goals and lesson links. Video clips aren't included.</p></div>
-      <p class="muted" style="text-align:center;margin-top:18px">Version 9</p>
+      <p class="muted" style="text-align:center;margin-top:18px">Version 10</p>
       <div class="btns" style="margin-top:18px"><button class="btn danger" id="reset">Reset all progress</button></div>`;
   },
 
@@ -351,6 +351,7 @@ function pinch(map) {
 
 // ---------- trick dice ----------
 let diceCat = 'all', rolling = false;
+const ang = { x: -20, y: 25 };   // die angle, kept between rolls so it never jumps
 function dicePool() {
   return TRICKS.filter((t) => unlocked(t) && status(t.id) < 2 && (diceCat === 'all' || t.cat === diceCat));
 }
@@ -374,6 +375,7 @@ function openDice() {
   d.querySelectorAll('[data-dicecat]').forEach((b) => b.classList.toggle('on', b.dataset.dicecat === diceCat));
   const n = dicePool().length, card = $('.dice-card', d);
   card.classList.remove('landed', 'rolling'); card.classList.add('idle');
+  if (!rolling && !d.dataset.posed) { const c = $('.cube', d); c.style.transition = 'none'; c.style.transform = `rotateX(${ang.x}deg) rotateY(${ang.y}deg)`; d.dataset.posed = 1; }
   $('.reel-name', d).textContent = n ? 'Ready to roll' : 'Nothing to roll';
   $('.dice-meta', d).textContent = n ? `${n} trick${n > 1 ? 's' : ''} you can learn next` : 'Land more tricks or pick another group.';
   $('#reroll', d).textContent = '🎲 Roll'; $('#reroll', d).className = 'btn primary'; $('#reroll', d).hidden = !n;
@@ -391,18 +393,21 @@ async function rollDice() {
   rolling = true; go.hidden = true; meta.textContent = '';
   const pick = pool[Math.floor(Math.random() * pool.length)];
   const cube = $('.cube', d);
-  cube.style.transition = 'none'; cube.style.transform = `rotateX(${Math.random() * 360}deg) rotateY(${Math.random() * 360}deg)`;
-  void cube.offsetWidth;
-  // slot reel: fast, then slowing down
-  for (let i = 0, delay = 90; delay < 450; i++, delay *= 1.2) {
+  // One smooth spin that slows down and stops on a face, timed with the names.
+  const delays = []; for (let t = 90; t < 450; t *= 1.2) delays.push(t);
+  const total = delays.reduce((a, b) => a + b, 0) + 350;
+  const face = 1 + Math.floor(Math.random() * 6);
+  const rot = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] }[face];
+  const to = (cur, want, turns) => cur + turns * 360 + ((((want - cur) % 360) + 360) % 360);
+  ang.x = to(ang.x, rot[0], 2); ang.y = to(ang.y, rot[1], 3);
+  cube.style.transition = `transform ${total}ms cubic-bezier(.15,.55,.25,1)`;
+  cube.style.transform = `rotateX(${ang.x}deg) rotateY(${ang.y}deg)`;
+  for (const delay of delays) {
     name.textContent = pool[Math.floor(Math.random() * pool.length)].name;
     name.classList.remove('tick'); void name.offsetWidth; name.classList.add('tick');
     await new Promise((r) => setTimeout(r, delay));
   }
-  const face = 1 + Math.floor(Math.random() * 6);
-  const rot = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] }[face];
-  cube.style.transition = 'transform 1s cubic-bezier(.25,1.2,.4,1)';
-  cube.style.transform = `rotateX(${rot[0] + 360}deg) rotateY(${rot[1] + 360}deg)`;
+  await new Promise((r) => setTimeout(r, 350));
   name.textContent = pick.name;
   card.classList.remove('rolling'); card.classList.add('landed');
   meta.innerHTML = `${CATS[pick.cat]} · ${LEVELS[pick.level]}${status(pick.id) === 1 ? ' · you\'re trying this' : ''}`;
