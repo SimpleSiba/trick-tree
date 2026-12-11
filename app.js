@@ -72,7 +72,7 @@ function daysLeft(d) {
 }
 
 // ---------- views ----------
-let filter = 'all';
+let filter = 'all', treeMode = 'list', zoom = 0.8;
 const views = {
   goals() {
     const goals = TRICKS.filter((t) => my(t.id).goal)
@@ -81,6 +81,7 @@ const views = {
     const trying = TRICKS.filter((t) => status(t.id) === 1 && !my(t.id).goal);
     const landed = TRICKS.filter((t) => status(t.id) >= 2).length;
     return `
+      <button class="dice-btn" id="roll"><span class="mini-die">🎲</span><span><b>Roll a trick</b><br><small>Can't decide? Let the dice pick.</small></span></button>
       <div class="card">
         <div style="display:flex;justify-content:space-between;margin-bottom:8px"><b>Season progress</b><span class="muted">${landed}/${TRICKS.length} landed</span></div>
         <div class="bar"><i style="width:${(100 * landed) / TRICKS.length}%"></i></div>
@@ -101,7 +102,10 @@ const views = {
   tree() {
     const cats = ['all', ...Object.keys(CATS)];
     const list = TRICKS.filter((t) => filter === 'all' || t.cat === filter);
-    let html = `<div class="chips">${cats.map((c) => `<button class="chip ${filter === c ? 'on' : ''}" data-filter="${c}">${c === 'all' ? 'All' : CATS[c]}</button>`).join('')}</div>`;
+    let html = `<div class="seg" style="grid-template-columns:1fr 1fr;margin-bottom:10px">
+      <button data-mode="list" class="${treeMode === 'list' ? 'on' : ''}">☰ List</button><button data-mode="map" class="${treeMode === 'map' ? 'on' : ''}">⋔ Map</button></div>
+      <div class="chips">${cats.map((c) => `<button class="chip ${filter === c ? 'on' : ''}" data-filter="${c}">${c === 'all' ? 'All' : CATS[c]}</button>`).join('')}</div>`;
+    if (treeMode === 'map') return html + mapView();
     for (let lv = 1; lv <= 4; lv++) {
       const ts = list.filter((t) => t.level === lv);
       if (!ts.length) continue;
@@ -190,6 +194,7 @@ async function render() {
   $('#view').innerHTML = html;
   if (!isTrick || render.last !== location.hash) scrollTo(0, 0);
   render.last = location.hash;
+  const map = $('#map'); if (map) map.scrollTop = Math.max(0, map.dataset.start * zoom - 40);
 }
 addEventListener('hashchange', render);
 $('#back').onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/goals'));
@@ -201,6 +206,11 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   const id = curId();
   if (b.dataset.filter) { filter = b.dataset.filter; render(); }
+  else if (b.dataset.mode) { treeMode = b.dataset.mode; render(); }
+  else if (b.dataset.zoom) { zoom = Math.min(1.6, Math.max(0.4, zoom + +b.dataset.zoom)); const m = $('#map svg'); if (m) m.style.width = m.dataset.w * zoom + 'px'; }
+  else if (b.id === 'roll' || b.id === 'reroll') rollDice();
+  else if (b.dataset.dicecat != null) { diceCat = b.dataset.dicecat; rollDice(); }
+  else if (b.id === 'dice-close') closeDice();
   else if (b.dataset.s != null) {
     const s = +b.dataset.s; set(id, { s });
     const opened = s >= 2 ? unlocks(id).filter((u) => unlocked(u) && status(u.id) === 0) : [];
@@ -261,6 +271,109 @@ async function compare(id, clipId) {
   const close = () => { o.hidden = true; o.innerHTML = ''; };
   $('.close', o).onclick = () => history.back();
   addEventListener('popstate', close, { once: true });
+}
+
+// ---------- visual tree map ----------
+function layout() {
+  if (layout.c) return layout.c;
+  const depth = {};
+  const d = (id) => depth[id] ?? (depth[id] = BY_ID[id].pre.length ? 1 + Math.max(...BY_ID[id].pre.map(d)) : 0);
+  TRICKS.forEach((t) => d(t.id));
+  const cols = [];
+  const catOrder = Object.keys(CATS);
+  TRICKS.forEach((t) => (cols[depth[t.id]] ||= []).push(t.id));
+  cols.forEach((c) => c.sort((a, b) => catOrder.indexOf(BY_ID[a].cat) - catOrder.indexOf(BY_ID[b].cat)));
+  const pos = {};
+  const index = () => cols.forEach((c) => c.forEach((id, i) => (pos[id] = i)));
+  index();
+  const kids = (id) => TRICKS.filter((t) => t.pre.includes(id)).map((t) => t.id);
+  const mean = (a, f) => (a.length ? a.reduce((s, x) => s + pos[x], 0) / a.length : f);
+  for (let it = 0; it < 6; it++) {   // barycenter passes to untangle lines
+    for (let i = 1; i < cols.length; i++) { cols[i].sort((a, b) => mean(BY_ID[a].pre, pos[a]) - mean(BY_ID[b].pre, pos[b])); index(); }
+    for (let i = cols.length - 2; i >= 0; i--) { cols[i].sort((a, b) => mean(kids(a), pos[a]) - mean(kids(b), pos[b])); index(); }
+  }
+  return (layout.c = { cols, depth, pos });
+}
+const CAT_COL = { base: '#4fc3f7', ground: '#ba68c8', air: '#ffb74d', spin: '#f06292', jib: '#81c784', pipe: '#90a4ae' };
+function mapView() {
+  const { cols, depth, pos } = layout();
+  const W = 168, H = 40, CX = 220, RY = 54, P = 20;
+  const rows = Math.max(...cols.map((c) => c.length));
+  const xy = (id) => [P + depth[id] * CX, P + pos[id] * RY + ((rows - cols[depth[id]].length) * RY) / 2];
+  const w = P * 2 + (cols.length - 1) * CX + W, h = P * 2 + (rows - 1) * RY + H;
+  const vis = (t) => filter === 'all' || t.cat === filter;
+  let edges = '', nodes = '';
+  for (const t of TRICKS) for (const p of t.pre) {
+    const [x1, y1] = xy(p), [x2, y2] = xy(t.id), a = x1 + W, b = y1 + H / 2, c = y2 + H / 2, m = (a + x2) / 2;
+    const on = vis(t) || vis(BY_ID[p]);
+    edges += `<path d="M${a},${b} C${m},${b} ${m},${c} ${x2},${c}" class="edge ${status(p) >= 2 ? 'done' : ''}" opacity="${on ? 1 : 0.12}"/>`;
+  }
+  for (const t of TRICKS) {
+    const [x, y] = xy(t.id), s = status(t.id), lock = !unlocked(t) && s < 2;
+    nodes += `<a href="#/t/${t.id}" class="node s${s} ${lock ? 'lock' : ''}" opacity="${vis(t) ? 1 : 0.15}">
+      <rect x="${x}" y="${y}" width="${W}" height="${H}" rx="12"/>
+      <rect x="${x}" y="${y + 8}" width="4" height="${H - 16}" rx="2" fill="${CAT_COL[t.cat]}" class="cat"/>
+      <text x="${x + 14}" y="${y + H / 2 + 5}">${lock ? '🔒 ' : s === 3 ? '★ ' : s === 2 ? '✓ ' : ''}${esc(t.name.length > 19 ? t.name.slice(0, 18) + '…' : t.name)}</text></a>`;
+  }
+  const legend = Object.entries(CATS).map(([c, n]) => `<span><i style="background:${CAT_COL[c]}"></i>${n}</span>`).join('');
+  return `<div class="legend">${legend}</div>
+    <div id="map" data-start="${xy(cols[0][0])[1]}"><svg viewBox="0 0 ${w} ${h}" data-w="${w}" style="width:${w * zoom}px">${edges}${nodes}</svg></div>
+    <div class="zoom"><button data-zoom="-0.2">−</button><button data-zoom="0.2">+</button></div>
+    <p class="muted" style="margin:8px 4px">Left to right: learn first → unlocks. Green lines = done. Tap a trick to open it.</p>`;
+}
+
+// ---------- trick dice ----------
+let diceCat = 'all', rolling = false;
+function dicePool() {
+  return TRICKS.filter((t) => unlocked(t) && status(t.id) < 2 && (diceCat === 'all' || t.cat === diceCat));
+}
+function closeDice() { const d = $('#dice'); if (d) { d.classList.add('out'); setTimeout(() => d.remove(), 250); } rolling = false; }
+async function rollDice() {
+  if (rolling) return;
+  let d = $('#dice');
+  if (!d) {
+    d = document.createElement('div'); d.id = 'dice';
+    d.innerHTML = `<div class="dice-card">
+      <button class="icon-btn dice-x" id="dice-close" aria-label="Close">✕</button>
+      <div class="chips" style="justify-content:center;flex-wrap:wrap">${['all', ...Object.keys(CATS)].map((c) => `<button class="chip" data-dicecat="${c}">${c === 'all' ? 'Any' : CATS[c]}</button>`).join('')}</div>
+      <div class="scene"><div class="cube">${[1, 2, 3, 4, 5, 6].map((n) => `<div class="face f${n}">${'<i></i>'.repeat(n)}</div>`).join('')}</div></div>
+      <div class="reel"><div class="reel-name">…</div></div>
+      <div class="dice-meta"></div>
+      <div class="btns dice-actions"><button class="btn" id="reroll">🎲 Roll again</button><a class="btn primary" id="dice-go">Let's go</a></div>
+      <div class="confetti"></div></div>`;
+    document.body.appendChild(d);
+    d.addEventListener('click', (e) => { if (e.target === d) closeDice(); });
+  }
+  d.querySelectorAll('[data-dicecat]').forEach((b) => b.classList.toggle('on', b.dataset.dicecat === diceCat));
+  const pool = dicePool(), card = $('.dice-card', d), name = $('.reel-name', d), meta = $('.dice-meta', d), go = $('#dice-go', d);
+  card.classList.remove('landed'); card.classList.add('rolling'); $('.confetti', d).innerHTML = '';
+  if (!pool.length) { card.classList.remove('rolling'); name.textContent = 'Nothing to roll'; meta.textContent = 'Land more tricks or pick another group.'; go.hidden = true; return; }
+  rolling = true; go.hidden = true; meta.textContent = '';
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  const cube = $('.cube', d);
+  cube.style.transition = 'none'; cube.style.transform = `rotateX(${Math.random() * 360}deg) rotateY(${Math.random() * 360}deg)`;
+  void cube.offsetWidth;
+  // slot reel: fast, then slowing down
+  for (let i = 0, delay = 45; delay < 330; i++, delay *= 1.13) {
+    name.textContent = pool[Math.floor(Math.random() * pool.length)].name;
+    name.classList.remove('tick'); void name.offsetWidth; name.classList.add('tick');
+    await new Promise((r) => setTimeout(r, delay));
+  }
+  const face = 1 + Math.floor(Math.random() * 6);
+  const rot = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] }[face];
+  cube.style.transition = 'transform .9s cubic-bezier(.2,1.4,.4,1)';
+  cube.style.transform = `rotateX(${rot[0] + 720}deg) rotateY(${rot[1] + 720}deg)`;
+  name.textContent = pick.name;
+  card.classList.remove('rolling'); card.classList.add('landed');
+  meta.innerHTML = `${CATS[pick.cat]} · ${LEVELS[pick.level]}${status(pick.id) === 1 ? ' · you\'re trying this' : ''}`;
+  go.href = `#/t/${pick.id}`; go.hidden = false; go.onclick = () => closeDice();
+  navigator.vibrate?.([30, 40, 60]);
+  const conf = $('.confetti', d), colors = Object.values(CAT_COL);
+  conf.innerHTML = Array.from({ length: 36 }, (_, i) => {
+    const a = (i / 36) * Math.PI * 2, r = 120 + Math.random() * 110;
+    return `<i style="--x:${Math.cos(a) * r}px;--y:${Math.sin(a) * r - 40}px;--r:${Math.random() * 720}deg;background:${colors[i % colors.length]};animation-delay:${Math.random() * 0.08}s"></i>`;
+  }).join('');
+  rolling = false;
 }
 
 if (!location.hash) history.replaceState(null, '', '#/goals');
