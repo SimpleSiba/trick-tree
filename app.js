@@ -54,12 +54,12 @@ const searchUrl = (t, who) => 'https://www.youtube.com/results?search_query=' +
   encodeURIComponent(`${who} how to ${t.name} snowboard ${state.stance === 'goofy' ? 'goofy' : ''}`.trim());
 const dot = (id) => `<i class="dot s${status(id)}"></i>`;
 function toast(msg) {
-  const el = $('#toast'); el.textContent = msg; el.hidden = false;
-  clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 1800);
+  const el = $('#toast'); el.textContent = msg; el.hidden = false; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => (el.hidden = true), 250); }, 2200);
 }
 function row(t, sub) {
   const lock = !unlocked(t) && status(t.id) < 2;
-  return `<a class="row ${lock ? 'locked' : ''}" href="#/t/${t.id}">
+  return `<a class="row ${lock ? 'locked' : ''}" href="#/t/${t.id}" style="--c:${CAT_COL[t.cat]}">
     ${lock ? '<span class="lock">🔒</span>' : dot(t.id)}
     <div class="main"><div class="name">${esc(t.name)} ${my(t.id).goal ? '<span class="star">★</span>' : ''}</div>
     <div class="sub">${sub ?? (lock ? 'Needs ' + missing(t).map((p) => BY_ID[p].name).join(', ') : CATS[t.cat] + ' · ' + LEVELS[t.level])}</div></div>
@@ -72,7 +72,7 @@ function daysLeft(d) {
 }
 
 // ---------- views ----------
-let filter = 'all', treeMode = 'list', zoom = 0.8;
+let filter = 'all', treeMode = 'list', zoom = 0.8, query = '';
 const views = {
   goals() {
     const goals = TRICKS.filter((t) => my(t.id).goal)
@@ -101,11 +101,15 @@ const views = {
 
   tree() {
     const cats = ['all', ...Object.keys(CATS)];
-    const list = TRICKS.filter((t) => filter === 'all' || t.cat === filter);
+    const q = query.trim().toLowerCase();
+    const list = TRICKS.filter((t) => (filter === 'all' || t.cat === filter) && (!q || t.name.toLowerCase().includes(q)));
     let html = `<div class="seg" style="grid-template-columns:1fr 1fr;margin-bottom:10px">
       <button data-mode="list" class="${treeMode === 'list' ? 'on' : ''}">☰ List</button><button data-mode="map" class="${treeMode === 'map' ? 'on' : ''}">⋔ Map</button></div>
-      <div class="chips">${cats.map((c) => `<button class="chip ${filter === c ? 'on' : ''}" data-filter="${c}">${c === 'all' ? 'All' : CATS[c]}</button>`).join('')}</div>`;
+`;
     if (treeMode === 'map') return html + mapView();
+    if (!list.length) return html + `<input type="search" id="search" class="search" placeholder="Search tricks…" value="${esc(query)}"><p class="empty">No tricks match "${esc(query)}"</p>`;
+    html += `<input type="search" id="search" class="search" placeholder="Search tricks…" value="${esc(query)}">
+      <div class="chips">${cats.map((c) => `<button class="chip ${filter === c ? 'on' : ''}" data-filter="${c}">${c === 'all' ? 'All' : CATS[c]}</button>`).join('')}</div>`;
     for (let lv = 1; lv <= 4; lv++) {
       const ts = list.filter((t) => t.level === lv);
       if (!ts.length) continue;
@@ -134,7 +138,7 @@ const views = {
         <button class="btn" id="export">Save backup</button>
         <label class="btn">Load backup<input type="file" id="import" accept="application/json" hidden></label>
       </div><p class="muted" style="margin:8px 0 0">Progress, goals and lesson links. Video clips aren't included.</p></div>
-      <p class="muted" style="text-align:center;margin-top:18px">Version 11</p>
+      <p class="muted" style="text-align:center;margin-top:18px">Version 12</p>
       <div class="btns" style="margin-top:18px"><button class="btn danger" id="reset">Reset all progress</button></div>`;
   },
 
@@ -144,8 +148,12 @@ const views = {
     const m = my(id), vid = (m.video && ytId(m.video)) || VIDEOS[id], lock = !unlocked(t);
     const clips = await clipsFor(id).catch(() => []);
     return `
-      <div class="muted" style="margin:0 4px 10px">${CATS[t.cat]} · ${LEVELS[t.level]}</div>
-      <div class="seg">${STATUS.map((s, i) => `<button data-s="${i}" class="${(m.s || 0) === i ? 'on' : ''}">${s}</button>`).join('')}</div>
+      <div class="hero" style="--c:${CAT_COL[t.cat]}">
+        <div class="hero-cat">${CATS[t.cat]}</div>
+        <div class="hero-lv">${[1, 2, 3, 4].map((n) => `<i class="${n <= t.level ? 'on' : ''}"></i>`).join('')}<span>${LEVELS[t.level]}</span></div>
+        <p>${esc(t.about)}</p>
+      </div>
+      <div class="seg status" style="--i:${m.s || 0}" data-s="${m.s || 0}"><span class="pill"></span>${STATUS.map((s, i) => `<button data-s="${i}" class="${(m.s || 0) === i ? 'on' : ''}">${s}</button>`).join('')}</div>
       <div class="btns" style="margin-top:10px"><button class="btn goal ${m.goal ? 'on' : ''}" id="goal">★ ${m.goal ? 'Goal' : 'Set as goal'}</button></div>
       ${m.goal ? `<label class="field">Target date</label><input type="date" id="due" value="${esc(m.due || '')}">` : ''}
 
@@ -162,7 +170,7 @@ const views = {
       ${vid ? '' : '<p class="muted" style="margin:8px 4px 0">Found a good one? In YouTube tap Share → Copy link, then Pin a video. It plays here from then on.</p>'}
 
       <h2>How to</h2>
-      <div class="card">${esc(t.about)}<ol class="steps">${t.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+      <div class="card"><ol class="steps">${t.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
         <div class="warn"><b>Common mistake:</b> ${esc(t.mistake)}</div></div>
 
       <h2>Your attempts</h2>
@@ -192,12 +200,13 @@ async function render() {
   $('#back').hidden = !isTrick;
   document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === page));
   const html = isTrick ? await views.trick(id) : (views[page] || views.goals)();
-  $('#view').innerHTML = html;
+  const v = $('#view'); v.innerHTML = html;
+  if (render.last !== location.hash) { v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   if (!isTrick || render.last !== location.hash) scrollTo(0, 0);
   render.last = location.hash;
   const map = $('#map'); if (map) { map.scrollTop = Math.max(0, map.dataset.start * zoom - 40); pinch(map); }
 }
-addEventListener('hashchange', render);
+addEventListener('hashchange', () => { document.querySelectorAll('.sheet-wrap').forEach((x) => x.remove()); render(); });
 $('#back').onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/goals'));
 
 // ---------- events ----------
@@ -208,23 +217,27 @@ document.addEventListener('click', async (e) => {
   const id = curId();
   if (b.dataset.filter) { filter = b.dataset.filter; render(); }
   else if (b.dataset.mode) { treeMode = b.dataset.mode; render(); }
+  else if (b.dataset.mapmode) { mapMode = b.dataset.mapmode; focusId = null; render(); }
   else if (b.dataset.zoom) { const m = $('#map'), r = m.getBoundingClientRect(); setZoom(m, zoom * (+b.dataset.zoom > 0 ? 1.25 : 0.8), r.left + r.width / 2, r.top + r.height / 2); }
   else if (b.id === 'roll') openDice();
   else if (b.id === 'reroll') rollDice();
   else if (b.dataset.dicecat != null && !rolling) { diceCat = b.dataset.dicecat; openDice(); }
   else if (b.id === 'dice-close') closeDice();
   else if (b.dataset.s != null) {
-    const s = +b.dataset.s; set(id, { s });
-    const opened = s >= 2 ? unlocks(id).filter((u) => unlocked(u) && status(u.id) === 0) : [];
-    toast(opened.length ? `Unlocked: ${opened.map((u) => u.name).join(', ')}` : STATUS[s]);
-    render();
+    const s = +b.dataset.s, before = status(id); if (s === before) return;
+    set(id, { s });
+    const seg = b.parentElement; seg.style.setProperty('--i', s); seg.dataset.s = s;
+    seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    const opened = s >= 2 && before < 2 ? unlocks(id).filter((u) => unlocked(u) && status(u.id) === 0) : [];
+    if (s >= 2 && before < 2) {
+      burst(b); navigator.vibrate?.([20, 30, 50]);
+      toast(opened.length ? `🎉 Unlocked: ${opened.map((u) => u.name).join(', ')}` : s === 3 ? '★ Clean!' : '🎉 Landed!');
+    } else toast(STATUS[s]);
+    setTimeout(render, 450);
   }
   else if (b.id === 'goal') { set(id, { goal: !my(id).goal, due: my(id).goal ? '' : my(id).due }); render(); }
   else if (b.id === 'pin') {
-    const url = prompt('Paste a YouTube link (leave empty to remove):', my(id).video || '');
-    if (url == null) return;
-    if (url && !ytId(url)) return toast("That isn't a YouTube link");
-    set(id, { video: url.trim() }); render();
+    pinSheet(id);
   }
   else if (b.dataset.del) { if (confirm('Delete this clip?')) { await delClip(+b.dataset.del); render(); } }
   else if (b.dataset.compare) compare(id, +b.dataset.compare);
@@ -260,7 +273,10 @@ document.addEventListener('change', async (e) => {
     } catch { toast('Not a Trick Tree backup'); }
   }
 });
-document.addEventListener('input', (e) => { if (e.target.id === 'note') set(curId(), { note: e.target.value }); });
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'note') set(curId(), { note: e.target.value });
+  if (e.target.id === 'search') { query = e.target.value; const pos = e.target.selectionStart; render().then(() => { const i = $('#search'); i.focus(); i.setSelectionRange(pos, pos); }); }
+});
 
 async function compare(id, clipId) {
   const clip = (await clipsFor(id)).find((c) => c.id === clipId);
@@ -276,53 +292,133 @@ async function compare(id, clipId) {
 }
 
 // ---------- visual tree map ----------
-function layout() {
-  if (layout.c) return layout.c;
-  const depth = {};
-  const d = (id) => depth[id] ?? (depth[id] = BY_ID[id].pre.length ? 1 + Math.max(...BY_ID[id].pre.map(d)) : 0);
-  TRICKS.forEach((t) => d(t.id));
-  const cols = [];
-  const catOrder = Object.keys(CATS);
-  TRICKS.forEach((t) => (cols[depth[t.id]] ||= []).push(t.id));
-  cols.forEach((c) => c.sort((a, b) => catOrder.indexOf(BY_ID[a].cat) - catOrder.indexOf(BY_ID[b].cat)));
-  const pos = {};
-  const index = () => cols.forEach((c) => c.forEach((id, i) => (pos[id] = i)));
-  index();
-  const kids = (id) => TRICKS.filter((t) => t.pre.includes(id)).map((t) => t.id);
-  const mean = (a, f) => (a.length ? a.reduce((s, x) => s + pos[x], 0) / a.length : f);
-  for (let it = 0; it < 6; it++) {   // barycenter passes to untangle lines
-    for (let i = 1; i < cols.length; i++) { cols[i].sort((a, b) => mean(BY_ID[a].pre, pos[a]) - mean(BY_ID[b].pre, pos[b])); index(); }
-    for (let i = cols.length - 2; i >= 0; i--) { cols[i].sort((a, b) => mean(kids(a), pos[a]) - mean(kids(b), pos[b])); index(); }
-  }
-  return (layout.c = { cols, depth, pos });
-}
+// Lanes = groups (rows), columns = steps (how many tricks come before).
 const CAT_COL = { base: '#4fc3f7', ground: '#ba68c8', air: '#ffb74d', spin: '#f06292', jib: '#81c784', pipe: '#90a4ae' };
-function mapView() {
-  const { cols, depth, pos } = layout();
-  const W = 168, H = 40, CX = 220, RY = 54, P = 20;
-  const rows = Math.max(...cols.map((c) => c.length));
-  const xy = (id) => [P + depth[id] * CX, P + pos[id] * RY + ((rows - cols[depth[id]].length) * RY) / 2];
-  const w = P * 2 + (cols.length - 1) * CX + W, h = P * 2 + (rows - 1) * RY + H;
-  const vis = (t) => filter === 'all' || t.cat === filter;
-  let edges = '', nodes = '';
-  for (const t of TRICKS) for (const p of t.pre) {
-    const [x1, y1] = xy(p), [x2, y2] = xy(t.id), a = x1 + W, b = y1 + H / 2, c = y2 + H / 2, m = (a + x2) / 2;
-    const on = vis(t) || vis(BY_ID[p]);
-    edges += `<path d="M${a},${b} C${m},${b} ${m},${c} ${x2},${c}" class="edge ${status(p) >= 2 ? 'done' : ''}" opacity="${on ? 1 : 0.12}"/>`;
+const DEPTH = {};
+const depthOf = (id) => DEPTH[id] ?? (DEPTH[id] = BY_ID[id].pre.length ? 1 + Math.max(...BY_ID[id].pre.map(depthOf)) : 0);
+TRICKS.forEach((t) => depthOf(t.id));
+const KIDS = {}; TRICKS.forEach((t) => t.pre.forEach((p) => (KIDS[p] ||= []).push(t.id)));
+let mapMode = 'all', focusId = null;
+const W = 156, H = 38, CX = 196, RY = 48, P = 16, TOP = 34, LANE_HEAD = 26, LANE_GAP = 14;
+
+function mapLayout(ids) {
+  const set = new Set(ids);
+  const cols = [...new Set(ids.map((id) => DEPTH[id]))].sort((a, b) => a - b);
+  const colOf = Object.fromEntries(cols.map((d, i) => [d, i]));
+  const lanes = Object.keys(CATS).filter((c) => ids.some((id) => BY_ID[id].cat === c));
+  const cell = {};                         // lane -> col -> [ids]
+  for (const id of ids) ((cell[BY_ID[id].cat] ||= {})[colOf[DEPTH[id]]] ||= []).push(id);
+  const pos = {}, y = {};
+  let top = TOP;
+  const laneBox = {};
+  for (const lane of lanes) {
+    const rows = Math.max(...Object.values(cell[lane]).map((a) => a.length));
+    laneBox[lane] = { y: top, h: LANE_HEAD + rows * RY + 6 };
+    for (const [c, arr] of Object.entries(cell[lane])) arr.forEach((id, i) => { pos[id] = { c: +c, r: i, lane }; });
+    top += laneBox[lane].h + LANE_GAP;
   }
-  for (const t of TRICKS) {
-    const [x, y] = xy(t.id), s = status(t.id), lock = !unlocked(t) && s < 2;
-    nodes += `<a href="#/t/${t.id}" class="node s${s} ${lock ? 'lock' : ''}" opacity="${vis(t) ? 1 : 0.15}">
-      <rect x="${x}" y="${y}" width="${W}" height="${H}" rx="12"/>
-      <rect x="${x}" y="${y + 8}" width="4" height="${H - 16}" rx="2" fill="${CAT_COL[t.cat]}" class="cat"/>
-      <text x="${x + 14}" y="${y + H / 2 + 5}">${lock ? '🔒 ' : s === 3 ? '★ ' : s === 2 ? '✓ ' : ''}${esc(t.name.length > 19 ? t.name.slice(0, 18) + '…' : t.name)}</text></a>`;
+  const place = () => ids.forEach((id) => { const p = pos[id]; y[id] = laneBox[p.lane].y + LANE_HEAD + p.r * RY; });
+  place();
+  // order each cell by where its prerequisites sit, so lines cross less
+  for (let it = 0; it < 4; it++) {
+    for (const lane of lanes) for (const arr of Object.values(cell[lane])) {
+      const key = (id) => { const ps = BY_ID[id].pre.filter((p) => set.has(p)); return ps.length ? ps.reduce((s, p) => s + y[p], 0) / ps.length : y[id]; };
+      arr.sort((a, b) => key(a) - key(b)).forEach((id, i) => (pos[id].r = i));
+    }
+    place();
   }
-  const legend = Object.entries(CATS).map(([c, n]) => `<span><i style="background:${CAT_COL[c]}"></i>${n}</span>`).join('');
-  return `<div class="legend">${legend}</div>
-    <div id="map" data-start="${xy(cols[0][0])[1]}"><svg viewBox="0 0 ${w} ${h}" data-w="${w}" style="width:${w * zoom}px">${edges}${nodes}</svg></div>
-    <div class="zoom"><button data-zoom="-0.2">−</button><button data-zoom="0.2">+</button></div>
-    <p class="muted" style="margin:8px 4px">Left to right: learn first → unlocks. Green lines = done. Tap a trick to open it.</p>`;
+  const xy = (id) => [P + pos[id].c * CX, y[id]];
+  return { set, cols, lanes, laneBox, xy, w: P * 2 + (cols.length - 1) * CX + W, h: top };
 }
+
+function related(id) {
+  const up = new Set(), down = new Set();
+  const goUp = (x) => BY_ID[x].pre.forEach((p) => { if (!up.has(p)) { up.add(p); goUp(p); } });
+  const goDown = (x) => (KIDS[x] || []).forEach((k) => { if (!down.has(k)) { down.add(k); goDown(k); } });
+  goUp(id); goDown(id);
+  return { up, down };
+}
+
+function mapIds() {
+  if (mapMode === 'mine') {
+    const ids = TRICKS.filter((t) => status(t.id) >= 1 || unlocked(t)).map((t) => t.id);
+    return ids.length ? ids : TRICKS.filter((t) => !t.pre.length).map((t) => t.id);
+  }
+  return TRICKS.map((t) => t.id);
+}
+
+function mapSvg() {
+  const L = mapLayout(mapIds());
+  const rel = focusId && L.set.has(focusId) ? related(focusId) : null;
+  const inFocus = (id) => !rel || id === focusId || rel.up.has(id) || rel.down.has(id);
+  let g = '';
+  // lanes
+  L.lanes.forEach((lane, i) => {
+    const b = L.laneBox[lane];
+    g += `<rect x="0" y="${b.y - 6}" width="${L.w}" height="${b.h}" rx="16" class="lane" style="--c:${CAT_COL[lane]}"/>
+      <text x="${P}" y="${b.y + 12}" class="lane-label" fill="${CAT_COL[lane]}">${CATS[lane].toUpperCase()}</text>`;
+  });
+  // step headers
+  L.cols.forEach((_, i) => { g += `<text x="${P + i * CX + W / 2}" y="20" class="step">STEP ${i + 1}</text>`; });
+  // edges
+  for (const id of L.set) for (const p of BY_ID[id].pre) {
+    if (!L.set.has(p)) continue;
+    const [x1, y1] = L.xy(p), [x2, y2] = L.xy(id);
+    const a = x1 + W, b = y1 + H / 2, c = y2 + H / 2, m = (a + x2) / 2;
+    const cross = BY_ID[p].cat !== BY_ID[id].cat;
+    const hot = rel && ((rel.up.has(p) || p === focusId) && (rel.up.has(id) || id === focusId) || (rel.down.has(id) && (rel.down.has(p) || p === focusId)));
+    const cls = ['edge', cross && 'cross', status(p) >= 2 && 'done', hot && 'hot', rel && !hot && 'dim'].filter(Boolean).join(' ');
+    g += `<path d="M${a},${b} C${m},${b} ${m},${c} ${x2},${c}" class="${cls}"/>`;
+  }
+  // nodes
+  for (const id of L.set) {
+    const t = BY_ID[id], [x, y] = L.xy(id), s = status(id), lock = !unlocked(t) && s < 2;
+    const state = s === 3 ? 'clean' : s === 2 ? 'landed' : s === 1 ? 'trying' : lock ? 'locked' : 'ready';
+    const icon = { clean: '★', landed: '✓', trying: '◐', locked: '🔒', ready: '' }[state];
+    const label = t.name.length > 18 ? t.name.slice(0, 17) + '…' : t.name;
+    g += `<g class="node ${state} ${id === focusId ? 'focus' : ''} ${inFocus(id) ? '' : 'dim'}" data-node="${id}" style="--c:${CAT_COL[t.cat]};--d:${L.xy(id)[0] / CX * 40}ms">
+      <rect x="${x}" y="${y}" width="${W}" height="${H}" rx="12" class="box"/>
+      <circle cx="${x + 16}" cy="${y + H / 2}" r="${icon ? 9 : 5}" class="badge"/>
+      <text x="${x + 16}" y="${y + H / 2 + 4}" class="icon">${icon}</text>
+      <text x="${x + 32}" y="${y + H / 2 + 5}" class="name">${esc(label)}</text></g>`;
+  }
+  return { html: g, w: L.w, h: L.h };
+}
+
+function focusSheet() {
+  if (!focusId) return '';
+  const t = BY_ID[focusId], miss = missing(t), un = (KIDS[focusId] || []).length, s = status(focusId);
+  const line = s >= 2 ? `${STATUS[s]} ✓ · unlocks ${un} trick${un === 1 ? '' : 's'}` : miss.length ? `Learn first: ${miss.map((p) => BY_ID[p].name).join(', ')}` : 'Ready to learn now';
+  return `<div class="sheet-in"><span class="dot-c" style="background:${CAT_COL[t.cat]}"></span>
+    <div class="main"><b>${esc(t.name)}</b><div class="muted">${esc(line)}</div></div>
+    <a class="btn primary" href="#/t/${t.id}">Open</a></div>`;
+}
+
+function mapView() {
+  const m = mapSvg();
+  return `<div class="map-bar">
+      <div class="seg small"><button data-mapmode="all" class="${mapMode === 'all' ? 'on' : ''}">All tricks</button><button data-mapmode="mine" class="${mapMode === 'mine' ? 'on' : ''}">My path</button></div>
+      <div class="legend"><span><i class="lg landed"></i>Landed</span><span><i class="lg ready"></i>Ready</span><span><i class="lg locked"></i>Locked</span></div>
+    </div>
+    <div id="map" data-start="0"><svg viewBox="0 0 ${m.w} ${m.h}" data-w="${m.w}" style="width:${m.w * zoom}px">${m.html}</svg></div>
+    <div id="focus" class="${focusId ? 'show' : ''}">${focusSheet()}</div>
+    <div class="zoom"><button data-zoom="-0.2" aria-label="Zoom out">−</button><button data-zoom="0.2" aria-label="Zoom in">+</button></div>
+    <p class="muted hint">Tap a trick to see its path. Tap again to open it. Pinch to zoom.</p>`;
+}
+function redrawMap() {
+  const svg = $('#map svg'); if (!svg) return;
+  const m = mapSvg(); svg.classList.add('no-anim');
+  svg.setAttribute('viewBox', `0 0 ${m.w} ${m.h}`); svg.dataset.w = m.w; svg.style.width = m.w * zoom + 'px'; svg.innerHTML = m.html;
+  const f = $('#focus'); f.innerHTML = focusSheet(); f.classList.toggle('show', !!focusId);
+}
+document.addEventListener('click', (e) => {
+  const map = e.target.closest('#map'); if (!map) return;
+  const n = e.target.closest('[data-node]');
+  if (n && n.dataset.node === focusId) { location.hash = `#/t/${focusId}`; return; }
+  focusId = n ? n.dataset.node : null;
+  navigator.vibrate?.(8);
+  redrawMap();
+});
 
 // Two-finger pinch zoom on the map, keeping the point between the fingers in place.
 function setZoom(map, z, cx, cy) {
@@ -347,6 +443,40 @@ function pinch(map) {
   ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => map.addEventListener(t, up));
   // trackpad / ctrl+wheel zoom on desktop
   map.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); setZoom(map, zoom * Math.exp(-e.deltaY / 200), e.clientX, e.clientY); } }, { passive: false });
+}
+
+// Confetti from an element (landing a trick).
+function burst(el) {
+  const r = el.getBoundingClientRect(), box = document.createElement('div');
+  box.className = 'burst'; box.style.left = r.left + r.width / 2 + 'px'; box.style.top = r.top + r.height / 2 + 'px';
+  const colors = Object.values(CAT_COL);
+  box.innerHTML = Array.from({ length: 26 }, (_, i) => {
+    const a = (i / 26) * Math.PI * 2, d = 60 + Math.random() * 80;
+    return `<i style="--x:${Math.cos(a) * d}px;--y:${Math.sin(a) * d - 30}px;--r:${Math.random() * 540}deg;background:${colors[i % colors.length]}"></i>`;
+  }).join('');
+  document.body.appendChild(box); setTimeout(() => box.remove(), 1100);
+}
+
+// Bottom sheet to pin your own lesson video.
+function pinSheet(id) {
+  const d = document.createElement('div'); d.className = 'sheet-wrap';
+  d.innerHTML = `<div class="sheet"><div class="grab"></div><b>Your lesson video</b>
+    <p class="muted">In YouTube tap Share → Copy link, then paste it here. Only on this phone.</p>
+    <div style="display:flex;gap:8px"><input type="url" id="pin-url" placeholder="https://youtu.be/…" value="${esc(my(id).video || '')}">
+    <button class="btn" id="pin-paste">Paste</button></div>
+    <div class="btns" style="margin-top:12px">${my(id).video ? '<button class="btn danger" id="pin-clear">Remove</button>' : ''}<button class="btn primary" id="pin-save">Save</button></div></div>`;
+  document.body.appendChild(d);
+  const close = () => { d.classList.add('out'); setTimeout(() => d.remove(), 220); };
+  d.onclick = async (e) => {
+    if (e.target === d) return close();
+    if (e.target.id === 'pin-paste') { try { $('#pin-url', d).value = await navigator.clipboard.readText(); } catch { toast('Long-press the box to paste'); } }
+    if (e.target.id === 'pin-clear') { set(id, { video: '' }); close(); render(); }
+    if (e.target.id === 'pin-save') {
+      const url = $('#pin-url', d).value.trim();
+      if (url && !ytId(url)) return toast("That isn't a YouTube link");
+      set(id, { video: url }); close(); render(); toast('Video pinned');
+    }
+  };
 }
 
 // ---------- trick dice ----------
