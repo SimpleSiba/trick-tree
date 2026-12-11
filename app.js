@@ -194,7 +194,7 @@ async function render() {
   $('#view').innerHTML = html;
   if (!isTrick || render.last !== location.hash) scrollTo(0, 0);
   render.last = location.hash;
-  const map = $('#map'); if (map) map.scrollTop = Math.max(0, map.dataset.start * zoom - 40);
+  const map = $('#map'); if (map) { map.scrollTop = Math.max(0, map.dataset.start * zoom - 40); pinch(map); }
 }
 addEventListener('hashchange', render);
 $('#back').onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/goals'));
@@ -207,7 +207,7 @@ document.addEventListener('click', async (e) => {
   const id = curId();
   if (b.dataset.filter) { filter = b.dataset.filter; render(); }
   else if (b.dataset.mode) { treeMode = b.dataset.mode; render(); }
-  else if (b.dataset.zoom) { zoom = Math.min(1.6, Math.max(0.4, zoom + +b.dataset.zoom)); const m = $('#map svg'); if (m) m.style.width = m.dataset.w * zoom + 'px'; }
+  else if (b.dataset.zoom) { const m = $('#map'), r = m.getBoundingClientRect(); setZoom(m, zoom * (+b.dataset.zoom > 0 ? 1.25 : 0.8), r.left + r.width / 2, r.top + r.height / 2); }
   else if (b.id === 'roll' || b.id === 'reroll') rollDice();
   else if (b.dataset.dicecat != null) { diceCat = b.dataset.dicecat; rollDice(); }
   else if (b.id === 'dice-close') closeDice();
@@ -320,6 +320,31 @@ function mapView() {
     <div id="map" data-start="${xy(cols[0][0])[1]}"><svg viewBox="0 0 ${w} ${h}" data-w="${w}" style="width:${w * zoom}px">${edges}${nodes}</svg></div>
     <div class="zoom"><button data-zoom="-0.2">−</button><button data-zoom="0.2">+</button></div>
     <p class="muted" style="margin:8px 4px">Left to right: learn first → unlocks. Green lines = done. Tap a trick to open it.</p>`;
+}
+
+// Two-finger pinch zoom on the map, keeping the point between the fingers in place.
+function setZoom(map, z, cx, cy) {
+  const svg = $('svg', map), r = map.getBoundingClientRect();
+  const old = zoom; zoom = Math.min(2.5, Math.max(0.3, z));
+  const px = cx - r.left + map.scrollLeft, py = cy - r.top + map.scrollTop;
+  svg.style.width = svg.dataset.w * zoom + 'px';
+  map.scrollLeft = (px * zoom) / old - (cx - r.left);
+  map.scrollTop = (py * zoom) / old - (cy - r.top);
+}
+function pinch(map) {
+  const pts = new Map(); let start = null;
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  const mid = () => { const [a, b] = [...pts.values()]; return [(a.x + b.x) / 2, (a.y + b.y) / 2]; };
+  map.addEventListener('pointerdown', (e) => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) start = { d: dist(), z: zoom }; });
+  map.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && start) { const [cx, cy] = mid(); setZoom(map, start.z * (dist() / start.d), cx, cy); }
+  });
+  const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) start = null; };
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => map.addEventListener(t, up));
+  // trackpad / ctrl+wheel zoom on desktop
+  map.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); setZoom(map, zoom * Math.exp(-e.deltaY / 200), e.clientX, e.clientY); } }, { passive: false });
 }
 
 // ---------- trick dice ----------

@@ -150,7 +150,7 @@ label.field { display: block; font-size: 13px; color: var(--dim); margin: 10px 0
   100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 120px)) rotate(var(--r)); } }
 
 /* tree map */
-#map { overflow: auto; margin: 0 -14px; padding: 0 14px; -webkit-overflow-scrolling: touch; max-height: calc(100vh - 260px);
+#map { touch-action: pan-x pan-y; overflow: auto; margin: 0 -14px; padding: 0 14px; -webkit-overflow-scrolling: touch; max-height: calc(100vh - 260px);
   background: radial-gradient(circle at 1px 1px, #1c2740 1px, transparent 0) 0 0 / 22px 22px; border-radius: 12px; }
 #map svg { display: block; height: auto; }
 .edge { fill: none; stroke: #33415f; stroke-width: 2; }
