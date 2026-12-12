@@ -1,4 +1,5 @@
 import { TRICKS, BY_ID, CATS, LEVELS, VIDEOS } from './data.js';
+import { gamesView, gamesTitle, initGames, leaveGame } from './games.js';
 
 const STATUS = ['Not yet', 'Trying', 'Landed', 'Clean'];
 const KEY = 'tricktree.v1';
@@ -138,7 +139,7 @@ const views = {
         <button class="btn" id="export">Save backup</button>
         <label class="btn">Load backup<input type="file" id="import" accept="application/json" hidden></label>
       </div><p class="muted" style="margin:8px 0 0">Progress, goals and lesson links. Video clips aren't included.</p></div>
-      <p class="muted" style="text-align:center;margin-top:18px">Version 12</p>
+      <p class="muted" style="text-align:center;margin-top:18px">Version 13</p>
       <div class="btns" style="margin-top:18px"><button class="btn danger" id="reset">Reset all progress</button></div>`;
   },
 
@@ -195,11 +196,12 @@ const views = {
 // ---------- router ----------
 async function render() {
   const [, page = 'goals', id] = location.hash.split('/');
-  const isTrick = page === 't';
-  $('#title').textContent = isTrick ? BY_ID[id]?.name || 'Trick' : { goals: 'Trick Tree', tree: 'All tricks', me: 'Me' }[page] || 'Trick Tree';
-  $('#back').hidden = !isTrick;
+  const isTrick = page === 't', isGame = page === 'games';
+  leaveGame(isGame ? id : null);
+  $('#title').textContent = isTrick ? BY_ID[id]?.name || 'Trick' : isGame ? gamesTitle(id) : { goals: 'Trick Tree', tree: 'All tricks', me: 'Me' }[page] || 'Trick Tree';
+  $('#back').hidden = !isTrick && !(isGame && id);
   document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === page));
-  const html = isTrick ? await views.trick(id) : (views[page] || views.goals)();
+  const html = isTrick ? await views.trick(id) : isGame ? gamesView(id) : (views[page] || views.goals)();
   const v = $('#view'); v.innerHTML = html;
   if (render.last !== location.hash) { v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   if (!isTrick || render.last !== location.hash) scrollTo(0, 0);
@@ -552,6 +554,7 @@ async function rollDice() {
   rolling = false;
 }
 
+initGames({ toast, burst, render });
 if (!location.hash) history.replaceState(null, '', '#/goals');
 render();
 if ('serviceWorker' in navigator) {
