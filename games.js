@@ -118,6 +118,52 @@ const GRABS = [
   { name: 'Rocket air', hands: [['F', 'nose', 1], ['B', 'nose', 1]], note: 'Both hands on the nose' },
   { name: 'Truck driver', hands: [['F', 'toe', 0.42], ['B', 'toe', 0.58]], note: 'Both hands on the toe edge' },
 ];
+
+// Drawn rider (front-on, facing the toe edge). Front foot on the right (nose), back foot left (tail).
+// Arms: blue = front hand, orange = back hand. "behind" arms reach to the heel edge (far side).
+const POSE = {
+  'Indy': { B: [[100, 155]] },
+  'Mute': { F: [[104, 155]] },
+  'Melon': { F: [[138, 120], [134, 136], [114, 147]], behind: 'F' },
+  'Stalefish': { B: [[62, 120], [66, 136], [86, 147]], behind: 'B' },
+  'Nose grab': { F: [[153, 146]], tilt: -14 },
+  'Tail grab': { B: [[47, 146]], tilt: 14 },
+  'Crail': { B: [[118, 124], [141, 152]], tilt: -8 },
+  'Seatbelt': { F: [[82, 124], [56, 148]], tilt: 10 },
+  'Roast beef': { B: [[96, 132], [97, 147]], behind: 'B' },
+  'Chicken salad': { F: [[104, 132], [103, 147]], behind: 'F' },
+  'Tindy': { B: [[60, 155]] },
+  'Rocket air': { F: [[150, 140]], B: [[145, 145]], tilt: -26, bone: 'B' },
+  'Truck driver': { F: [[110, 155]], B: [[90, 155]] },
+};
+const VID = { Indy: 'uJbwHBa0GyY', Mute: 'q1HuFYEs2Ag', Melon: 'OMxJRz06Ujc', Stalefish: 'f9FjhCt_w2U', 'Nose grab': 'y2MHu0mbzQw', 'Tail grab': '0Uz6dGk_vfI', 'Roast beef': '5ylWnm4rF1o' };
+function riderSvg(name) {
+  const p = POSE[name] || {}, tilt = (p.tilt || 0) * Math.PI / 180;
+  const rot = ([x, y]) => [100 + (x - 100) * Math.cos(tilt) - (y - 150) * Math.sin(tilt), 150 + (x - 100) * Math.sin(tilt) + (y - 150) * Math.cos(tilt)];
+  const hip = [100, 124], sh = { F: [111, 94], B: [89, 94] };
+  const foot = { B: rot([76, 147]), F: rot([124, 147]) };
+  const knee = (s) => p.bone === s ? [(hip[0] + foot[s][0]) / 2, (hip[1] + foot[s][1]) / 2] : [hip[0] + (s === 'F' ? 26 : -26) + (foot[s][0] - (s === 'F' ? 124 : 76)) * 0.5, Math.min(foot[s][1] - 26, 114)];
+  const line = (pts, cls) => `<polyline points="${pts.map((q) => q.map((v) => v.toFixed(1)).join(',')).join(' ')}" class="${cls}"/>`;
+  const arm = (s) => {
+    const way = p[s];
+    if (!way) return line([sh[s], [sh[s][0] + (s === 'F' ? 22 : -22), 80], [sh[s][0] + (s === 'F' ? 36 : -36), 66]], `arm ${s} free`);
+    const first = way[0], elbow = way.length > 1 ? [] : [[(sh[s][0] + first[0]) / 2 + (s === 'F' ? 14 : -14), (sh[s][1] + first[1]) / 2]];
+    const end = way[way.length - 1];
+    fists.push(`<circle cx="${end[0]}" cy="${end[1]}" r="5.5" class="fist ${s}"/>`);
+    return line([sh[s], ...elbow, ...way], `arm ${s}`);
+  };
+  const fists = [];
+  const board = [rot([46, 146]), rot([154, 146]), rot([154, 156]), rot([46, 156])];
+  const behind = ['F', 'B'].filter((s) => p.behind === s), front = ['F', 'B'].filter((s) => p.behind !== s);
+  return `<svg viewBox="20 30 160 150" class="rider-svg"><ellipse cx="100" cy="174" rx="44" ry="4" class="shadow"/>
+    <g class="rider">
+      ${behind.map((s) => `<g class="behind">${arm(s)}</g>`).join('')}
+      <polygon points="${board.map((q) => q.join(',')).join(' ')}" class="rboard"/>
+      ${line([foot.B, knee('B'), hip], 'leg')}${line([foot.F, knee('F'), hip], 'leg')}
+      ${line([hip, [100, 92]], 'torso')}<circle cx="100" cy="78" r="11" class="head"/><path d="M90 76h20" class="goggles"/>
+      ${front.map(arm).join('')}${fists.join('')}
+    </g></svg>`;
+}
 let quiz = null;   // { mode, qs, i, score:[a,b], picked }
 function newQuiz(mode) {
   const qs = shuffle(GRABS).slice(0, 10).map((g) => {
@@ -142,7 +188,8 @@ function boardSvg(g) {
     ${g.hands.map(hand).join('')}</svg>`;
 }
 function grab() {
-  if (!quiz) return `<div class="card center"><div class="g-ico big">🤙</div><b>Grab quiz</b><p class="muted">10 grabs. See where the hand goes, pick the name.<br>F = front hand, B = back hand.</p>
+  if (!quiz) return `<div class="card center"><div class="g-ico big">🤙</div><b>Grab quiz</b><p class="muted">10 grabs. See where the hand goes, pick the name.<br><span style="color:#4fc3f7">Blue / F</span> = front hand, <span style="color:#ff8a65">orange / B</span> = back hand.</p>
+    <div class="seg small" style="margin:0 auto 12px;max-width:260px"><button data-g="qview" data-v="board" class="${G.grabView !== 'rider' ? 'on' : ''}">Board view</button><button data-g="qview" data-v="rider" class="${G.grabView === 'rider' ? 'on' : ''}">Rider view</button></div>
     <div class="btns"><button class="btn primary" data-g="qsolo">Solo</button><button class="btn" data-g="qduel">2 players</button></div>
     <p class="muted" style="margin-top:10px">Best: ${G.grab?.best ?? '–'}/10</p></div>`;
   if (quiz.i >= quiz.qs.length) {
@@ -154,7 +201,10 @@ function grab() {
   const q = quiz.qs[quiz.i], who = quiz.mode === 'duel' ? `<span class="pl p${quiz.i % 2}">Player ${(quiz.i % 2) + 1}</span>` : '';
   return `<div class="q-top">${who}<span class="muted">Question ${quiz.i + 1}/10</span><span class="q-score">${quiz.mode === 'duel' ? `${quiz.score[0]} – ${quiz.score[1]}` : `Score ${quiz.score[0]}`}</span></div>
     <div class="bar" style="margin-bottom:12px"><i style="width:${quiz.i * 10}%;animation:none"></i></div>
-    <div class="card board-card">${boardSvg(q.g)}<div class="muted center">${quiz.picked ? esc(q.g.note) : q.g.how ? `Hand goes <b>${q.g.how}</b>` : 'Which grab is this?'}</div></div>
+    <div class="card board-card">${quiz.picked || G.grabView === 'rider' ? riderSvg(q.g.name) : boardSvg(q.g)}
+      <div class="muted center">${quiz.picked ? `<b>${esc(q.g.name)}:</b> ${esc(q.g.note)}` : G.grabView === 'rider' ? 'Which grab is the rider doing?' : q.g.how ? `Hand goes <b>${q.g.how}</b>` : 'Which grab is this?'}</div>
+      ${quiz.picked || G.grabView === 'rider' ? '<div class="rkey"><span><i class="k-solid"></i>toe edge (in front)</span><span><i class="k-dash"></i>heel edge (reaching behind)</span></div>' : ''}
+      ${quiz.picked && VID[q.g.name] ? `<a class="btn watch" href="https://youtu.be/${VID[q.g.name]}" target="_blank" rel="noopener">▶ Watch it</a>` : ''}</div>
     <div class="opts">${q.opts.map((o) => {
       const cls = quiz.picked ? (o === q.g ? 'right' : o.name === quiz.picked ? 'wrong' : 'off') : '';
       return `<button class="opt ${cls}" data-g="qpick" data-v="${esc(o.name)}" ${quiz.picked ? 'disabled' : ''}>${esc(o.name)}</button>`;
@@ -224,6 +274,7 @@ export function initGames(c) {
     if (a === 'tpractice') { const ans = pick(TRICKS).id; practice = { answer: ans, guesses: [], done: false }; }
     else if (a === 'qsolo' || a === 'qduel') newQuiz(a === 'qduel' ? 'duel' : 'solo');
     else if (a === 'qmenu') quiz = null;
+    else if (a === 'qview') { G.grabView = b.dataset.v; save(); }
     else if (a === 'qpick') {
       const q = quiz.qs[quiz.i]; quiz.picked = b.dataset.v;
       const ok = b.dataset.v === q.g.name; if (ok) quiz.score[quiz.mode === 'duel' ? quiz.i % 2 : 0]++;
@@ -242,3 +293,4 @@ export function initGames(c) {
   });
 }
 export function leaveGame(sub) { if (sub !== 'trickle') practice = null; }
+export { riderSvg };

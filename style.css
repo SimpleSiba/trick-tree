@@ -313,3 +313,23 @@ label.field { display: block; font-size: 13px; color: var(--dim); margin: 10px 0
 .hl-res { text-align: center; font-size: 22px; font-weight: 900; margin-top: 12px; animation: pop .35s cubic-bezier(.2,1.6,.4,1); }
 .hl-res.right { color: #66bb6a; } .hl-res.wrong { color: #e57373; }
 .turn { text-align: center; font-weight: 800; margin-bottom: 8px; animation: pop .3s; }
+
+/* drawn rider */
+.rider-svg { width: 100%; max-height: 230px; display: block; }
+.rider { animation: hang 2.4s ease-in-out infinite; transform-box: view-box; transform-origin: 100px 150px; }
+@keyframes hang { 0%, 100% { transform: translateY(6px) rotate(-1.5deg); } 50% { transform: translateY(-6px) rotate(1.5deg); } }
+.shadow { fill: #000; opacity: .35; animation: shadow 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes shadow { 50% { transform: scaleX(.75); opacity: .2; } }
+.rider-svg polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.rider-svg .leg, .rider-svg .torso { stroke: #e8eefb; stroke-width: 7; }
+.rider-svg .arm { stroke-width: 5.5; } .rider-svg .arm.F { stroke: #4fc3f7; } .rider-svg .arm.B { stroke: #ff8a65; }
+.rider-svg .arm.free { opacity: .55; }
+.rider-svg .behind { opacity: .85; } .rider-svg .behind .arm { stroke-dasharray: 7 5; stroke-width: 5; }
+.rider-svg .fist.F { fill: #4fc3f7; } .rider-svg .fist.B { fill: #ff8a65; } .rider-svg .fist { stroke: #0b1220; stroke-width: 1.5; }
+.rider-svg .head { fill: #e8eefb; } .rider-svg .goggles { stroke: #7e57c2; stroke-width: 5; stroke-linecap: round; }
+.rider-svg .rboard { fill: #ffb74d; stroke: #0b1220; stroke-width: 1.5; stroke-linejoin: round; }
+.btn.watch { margin: 10px auto 0; display: flex; width: max-content; }
+
+.rkey { display: flex; justify-content: center; gap: 14px; font-size: 12px; color: var(--dim); margin-top: 6px; }
+.rkey i { display: inline-block; width: 18px; height: 0; border-top: 4px solid #4fc3f7; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+.rkey .k-dash { border-top-style: dashed; }

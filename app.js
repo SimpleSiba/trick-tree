@@ -139,7 +139,7 @@ const views = {
         <button class="btn" id="export">Save backup</button>
         <label class="btn">Load backup<input type="file" id="import" accept="application/json" hidden></label>
       </div><p class="muted" style="margin:8px 0 0">Progress, goals and lesson links. Video clips aren't included.</p></div>
-      <p class="muted" style="text-align:center;margin-top:18px">Version 13</p>
+      <p class="muted" style="text-align:center;margin-top:18px">Version 14</p>
       <div class="btns" style="margin-top:18px"><button class="btn danger" id="reset">Reset all progress</button></div>`;
   },
 

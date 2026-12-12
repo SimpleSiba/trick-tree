@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION when any shell file changes.
-const VERSION = 'tt-13';
+const VERSION = 'tt-14';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'games.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
